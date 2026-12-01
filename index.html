@@ -50,6 +50,7 @@
       padding: 4px 10px;
       gap: 6px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
 
     .topbar-group {
@@ -112,6 +113,7 @@
       min-height: 0;
       min-width: 0;
       position: relative;
+      height: 100%;
     }
 
     .toolbar {
@@ -281,17 +283,34 @@
       statusBanner.style.display = 'none';
     }
 
-    // محاولة قفل الاتجاه الطولي برمجياً عند أول تفاعل
+    // قفل الاتجاه الطولي برمجياً عند التفاعل وعند تغير الاتجاه
     async function lockPortraitOrientation() {
       try {
         if (screen.orientation && typeof screen.orientation.lock === 'function') {
-          await screen.orientation.lock('portrait');
+          await screen.orientation.lock('portrait-primary').catch(async () => {
+            await screen.orientation.lock('portrait');
+          });
         }
       } catch (_) {}
     }
-    window.addEventListener('pointerdown', lockPortraitOrientation, { once: true });
 
-    // تحميل مكتبة Lightweight Charts مع مصدر احتياطي
+    window.addEventListener('pointerdown', lockPortraitOrientation);
+    window.addEventListener('touchstart', lockPortraitOrientation, { passive: true });
+    if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+      screen.orientation.addEventListener('change', () => {
+        if (screen.orientation.type && screen.orientation.type.startsWith('landscape')) {
+          lockPortraitOrientation();
+        }
+      });
+    }
+
+    // تسجيل Service Worker لتفعيل PWA الكامل
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
     function loadChartLibrary() {
       return new Promise((resolve, reject) => {
         if (window.LightweightCharts) return resolve(window.LightweightCharts);
@@ -886,6 +905,7 @@
 
         loadInstrument(currentInstrumentKey);
         syncSizes();
+        requestAnimationFrame(syncSizes);
       } catch (err) {
         showBanner(err.message + ' تأكد من اتصال الإنترنت أو جرّب إعادة التحميل.');
       }
