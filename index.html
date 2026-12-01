@@ -2,11 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#161b22" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="screen-orientation" content="portrait" />
   <link rel="manifest" href="./manifest.json" />
   <title>BingX Chart Lab - نموذج شارت تجريبي</title>
-  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
       --bg-app: #0d1117;
@@ -23,39 +25,43 @@
     * {
       box-sizing: border-box;
       user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    body {
+    html, body {
       margin: 0;
       background: var(--bg-app);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      height: 100vh;
+      width: 100%;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
 
     .topbar {
-      height: 46px;
+      min-height: 46px;
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 12px;
-      gap: 10px;
+      padding: 4px 10px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     .topbar-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     .badge {
       font-size: 11px;
-      padding: 3px 8px;
+      padding: 3px 7px;
       border-radius: 6px;
       background: rgba(47, 129, 247, 0.15);
       color: #79c0ff;
@@ -69,13 +75,13 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       height: 30px;
-      padding: 0 10px;
+      padding: 0 8px;
       font-size: 12px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 5px;
       transition: background 0.15s, border-color 0.15s;
     }
 
@@ -104,11 +110,12 @@
       flex: 1;
       display: flex;
       min-height: 0;
+      min-width: 0;
       position: relative;
     }
 
     .toolbar {
-      width: 48px;
+      width: 46px;
       background: var(--bg-panel);
       border-left: 1px solid var(--border);
       display: flex;
@@ -117,6 +124,7 @@
       padding: 8px 0;
       gap: 6px;
       z-index: 10;
+      flex-shrink: 0;
     }
 
     .tool-btn {
@@ -148,6 +156,9 @@
       flex: 1;
       position: relative;
       min-width: 0;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
     }
 
     #chartContainer {
@@ -169,10 +180,28 @@
       cursor: crosshair;
     }
 
+    .status-banner {
+      position: absolute;
+      inset: 14px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: rgba(22, 27, 34, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #ffa198;
+      z-index: 20;
+    }
+
     .hint-bar {
       position: absolute;
-      bottom: 10px;
-      right: 12px;
+      bottom: 8px;
+      right: 10px;
+      left: 10px;
       background: rgba(22, 27, 34, 0.88);
       border: 1px solid var(--border);
       color: var(--muted);
@@ -235,11 +264,63 @@
     <div class="chart-stage" id="chartStage">
       <div id="chartContainer"></div>
       <canvas id="overlayCanvas"></canvas>
+      <div id="statusBanner" class="status-banner"></div>
       <div class="hint-bar" id="hintBar">وضع التحديد: اضغط على رسم لتحديده أو اسحب نقاطه • Del للحذف</div>
     </div>
   </div>
 
   <script>
+    const statusBanner = document.getElementById('statusBanner');
+
+    function showBanner(msg) {
+      statusBanner.textContent = msg;
+      statusBanner.style.display = 'flex';
+    }
+
+    function hideBanner() {
+      statusBanner.style.display = 'none';
+    }
+
+    // محاولة قفل الاتجاه الطولي برمجياً عند أول تفاعل
+    async function lockPortraitOrientation() {
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          await screen.orientation.lock('portrait');
+        }
+      } catch (_) {}
+    }
+    window.addEventListener('pointerdown', lockPortraitOrientation, { once: true });
+
+    // تحميل مكتبة Lightweight Charts مع مصدر احتياطي
+    function loadChartLibrary() {
+      return new Promise((resolve, reject) => {
+        if (window.LightweightCharts) return resolve(window.LightweightCharts);
+
+        const urls = [
+          'https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js',
+          'https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js'
+        ];
+
+        let idx = 0;
+        function tryNext() {
+          if (idx >= urls.length) {
+            reject(new Error('تعذّر تحميل مكتبة Lightweight Charts من الشبكة.'));
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = urls[idx++];
+          script.async = true;
+          script.onload = () => {
+            if (window.LightweightCharts) resolve(window.LightweightCharts);
+            else tryNext();
+          };
+          script.onerror = tryNext;
+          document.head.appendChild(script);
+        }
+        tryNext();
+      });
+    }
+
     const INSTRUMENTS = {
       'bingx:tradfi:XAU-USD:1h': {
         id: 'bingx:tradfi:XAU-USD:1h',
@@ -313,37 +394,8 @@
     let isLogScale = false;
     let currentInstrumentKey = 'bingx:tradfi:XAU-USD:1h';
     let currentCandles = [];
-
-    const chart = LightweightCharts.createChart(chartContainer, {
-      layout: {
-        background: { color: '#0d1117' },
-        textColor: '#8b949e',
-      },
-      grid: {
-        vertLines: { color: 'rgba(48, 54, 61, 0.4)' },
-        horzLines: { color: 'rgba(48, 54, 61, 0.4)' },
-      },
-      crosshair: {
-        mode: LightweightCharts.CrosshairMode.Normal,
-      },
-      rightPriceScale: {
-        borderColor: '#30363d',
-        mode: LightweightCharts.PriceScaleMode.Normal,
-      },
-      timeScale: {
-        borderColor: '#30363d',
-        timeVisible: true,
-        secondsVisible: false,
-      },
-    });
-
-    const candleSeries = chart.addCandlestickSeries({
-      upColor: '#26a69a',
-      downColor: '#ef5350',
-      borderVisible: false,
-      wickUpColor: '#26a69a',
-      wickDownColor: '#ef5350',
-    });
+    let chart = null;
+    let candleSeries = null;
 
     let activeTool = 'cursor';
     let magnetEnabled = false;
@@ -372,6 +424,7 @@
     }
 
     function pointToScreen(pt) {
+      if (!chart || !candleSeries) return null;
       const x = chart.timeScale().timeToCoordinate(pt.time);
       const y = candleSeries.priceToCoordinate(pt.price);
       if (x === null || y === null || Number.isNaN(x) || Number.isNaN(y)) return null;
@@ -379,6 +432,7 @@
     }
 
     function screenToRawPoint(x, y) {
+      if (!chart || !candleSeries) return null;
       const time = chart.timeScale().coordinateToTime(x);
       const price = candleSeries.coordinateToPrice(y);
       if (time === null || price === null || Number.isNaN(price)) return null;
@@ -386,7 +440,7 @@
     }
 
     function applyMagnet(x, y, rawPt) {
-      if (!magnetEnabled || !rawPt || !currentCandles.length) return rawPt;
+      if (!magnetEnabled || !rawPt || !currentCandles.length || !candleSeries) return rawPt;
 
       let closestCandle = currentCandles[0];
       let minTimeDiff = Math.abs(closestCandle.time - rawPt.time);
@@ -436,13 +490,18 @@
       return { x, y, ...snapped };
     }
 
-    function resizeCanvas() {
+    function syncSizes() {
+      const w = Math.max(100, chartStage.clientWidth);
+      const h = Math.max(100, chartStage.clientHeight);
       const dpr = window.devicePixelRatio || 1;
-      const w = chartStage.clientWidth;
-      const h = chartStage.clientHeight;
+
       overlayCanvas.width = Math.floor(w * dpr);
       overlayCanvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (chart) {
+        chart.resize(w, h);
+      }
       renderOverlay();
     }
 
@@ -457,6 +516,7 @@
     }
 
     function drawSingleDrawing(d, isDraft = false) {
+      if (!candleSeries) return;
       const isSelected = !isDraft && d.id === selectedId;
       const width = overlayCanvas.clientWidth;
 
@@ -535,9 +595,6 @@
       }
     }
 
-    chart.timeScale().subscribeVisibleTimeRangeChange(renderOverlay);
-    chart.timeScale().subscribeVisibleLogicalRangeChange(renderOverlay);
-
     function distToSegment(px, py, x1, y1, x2, y2) {
       const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
       if (l2 === 0) return Math.hypot(px - x1, py - y1);
@@ -547,6 +604,7 @@
     }
 
     function hitTest(x, y) {
+      if (!candleSeries) return null;
       for (let i = drawings.length - 1; i >= 0; i--) {
         const d = drawings[i];
 
@@ -589,8 +647,8 @@
       return null;
     }
 
-    overlayCanvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
+    overlayCanvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       const pt = getPointerPoint(e, true);
       if (!pt) return;
 
@@ -646,7 +704,7 @@
       }
     });
 
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       if (draftDrawing) {
         const pt = getPointerPoint(e, true);
         if (pt) {
@@ -678,7 +736,7 @@
       }
     });
 
-    window.addEventListener('mouseup', () => {
+    window.addEventListener('pointerup', () => {
       if (dragState) {
         dragState = null;
         saveDrawings();
@@ -746,6 +804,7 @@
 
     const scaleToggleBtn = document.getElementById('scaleToggleBtn');
     scaleToggleBtn.addEventListener('click', () => {
+      if (!chart) return;
       isLogScale = !isLogScale;
       chart.priceScale('right').applyOptions({
         mode: isLogScale
@@ -761,6 +820,7 @@
     const metaBadge = document.getElementById('metaBadge');
 
     function loadInstrument(key) {
+      if (!candleSeries || !chart) return;
       currentInstrumentKey = key;
       const inst = INSTRUMENTS[key];
       metaBadge.textContent = `category: ${inst.category} | ${inst.sessionType}`;
@@ -778,10 +838,60 @@
       if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
     });
 
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', () => {
+      setTimeout(syncSizes, 50);
+    });
 
-    resizeCanvas();
-    loadInstrument(currentInstrumentKey);
+    async function initApp() {
+      syncSizes();
+      try {
+        const LWC = await loadChartLibrary();
+        hideBanner();
+
+        chart = LWC.createChart(chartContainer, {
+          width: Math.max(100, chartStage.clientWidth),
+          height: Math.max(100, chartStage.clientHeight),
+          layout: {
+            background: { color: '#0d1117' },
+            textColor: '#8b949e',
+          },
+          grid: {
+            vertLines: { color: 'rgba(48, 54, 61, 0.4)' },
+            horzLines: { color: 'rgba(48, 54, 61, 0.4)' },
+          },
+          crosshair: {
+            mode: LWC.CrosshairMode.Normal,
+          },
+          rightPriceScale: {
+            borderColor: '#30363d',
+            mode: LWC.PriceScaleMode.Normal,
+          },
+          timeScale: {
+            borderColor: '#30363d',
+            timeVisible: true,
+            secondsVisible: false,
+          },
+        });
+
+        candleSeries = chart.addCandlestickSeries({
+          upColor: '#26a69a',
+          downColor: '#ef5350',
+          borderVisible: false,
+          wickUpColor: '#26a69a',
+          wickDownColor: '#ef5350',
+        });
+
+        chart.timeScale().subscribeVisibleTimeRangeChange(renderOverlay);
+        chart.timeScale().subscribeVisibleLogicalRangeChange(renderOverlay);
+
+        loadInstrument(currentInstrumentKey);
+        syncSizes();
+      } catch (err) {
+        showBanner(err.message + ' تأكد من اتصال الإنترنت أو جرّب إعادة التحميل.');
+      }
+    }
+
+    initApp();
   </script>
 </body>
 </html>
